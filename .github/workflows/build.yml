@@ -13,6 +13,12 @@ concurrency:
 permissions: { }
 
 jobs:
+    # Release-please pull requests (a `release-please--` branch of this repository, opened by the
+    # release App, user id 248313786) only bump the version and write the changelog, and every
+    # suite below already ran on the commits being released, so those jobs skip on them. A
+    # skipped job satisfies a required check, so the pull request stays mergeable.
+    # `build` (all three OSes, without tests) still runs: it compiles at the new version that
+    # release-please wrote into build.gradle.kts. `native` needs `test`, so it skips too.
     build:
         name: Build(${{ matrix.os }})
         strategy:
@@ -52,6 +58,10 @@ jobs:
 
     test:
         name: Test
+        if: >-
+            ${{ !(startsWith(github.head_ref, 'release-please--')
+            && github.event.pull_request.head.repo.full_name == github.repository
+            && github.event.pull_request.user.id == 248313786) }}
         needs: [ build ]
         strategy:
             matrix:
@@ -101,9 +111,12 @@ jobs:
         # Safe only because a stack merges bottom-up: each pull request becomes the lowest before it
         # can merge, and landing the one below rebases it, a push that runs this job again.
         if: >-
-            github.event.pull_request.stack == null
+            (github.event.pull_request.stack == null
             || github.event.pull_request.stack.base.ref == github.event.pull_request.base.ref
-            || github.event.pull_request.stack.position == github.event.pull_request.stack.size
+            || github.event.pull_request.stack.position == github.event.pull_request.stack.size)
+            && !(startsWith(github.head_ref, 'release-please--')
+            && github.event.pull_request.head.repo.full_name == github.repository
+            && github.event.pull_request.user.id == 248313786)
         timeout-minutes: 30
         permissions:
             contents: read # Required to checkout the code
@@ -133,9 +146,12 @@ jobs:
         needs: [ test ]
         # Stack tier: same condition and reason as `coverage`.
         if: >-
-            github.event.pull_request.stack == null
+            (github.event.pull_request.stack == null
             || github.event.pull_request.stack.base.ref == github.event.pull_request.base.ref
-            || github.event.pull_request.stack.position == github.event.pull_request.stack.size
+            || github.event.pull_request.stack.position == github.event.pull_request.stack.size)
+            && !(startsWith(github.head_ref, 'release-please--')
+            && github.event.pull_request.head.repo.full_name == github.repository
+            && github.event.pull_request.user.id == 248313786)
         strategy:
             fail-fast: false
             matrix:
