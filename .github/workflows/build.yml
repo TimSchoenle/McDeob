@@ -211,3 +211,26 @@ jobs:
                     name: McDeob-Native-${{ runner.os }}-${{ runner.arch }}
                     path: ${{ steps.native_build.outputs.native_asset }}
                     if-no-files-found: error
+
+    # The `master` ruleset requires each `Native(<os>)` context. A job skipped by its `if` never
+    # expands its matrix, so those contexts would never report on a release-please pull request and
+    # it could not merge. This stand-in reports them, under the same name and matrix, only when
+    # `native` skips for that reason. It runs on Linux only: it does no platform work.
+    native-release-pr:
+        name: Native(${{ matrix.os }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        needs: release-pr
+        if: needs.release-pr.outputs.skip == 'true'
+        strategy:
+            matrix:
+                os: [ ubuntu-latest, windows-latest, macos-latest ]
+        permissions: {}
+        steps:
+            -   name: Harden Runner
+                uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+                with:
+                    egress-policy: audit
+
+            -   name: Skipped on a release-please pull request
+                run: echo "The native build already ran on the commits being released."
