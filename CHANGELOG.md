@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.12.19](https://github.com/TimSchoenle/McDeob/compare/v2.12.18...v2.12.19) (2026-12-05)
+
+
+### Dependencies
+
+* **deps:** update gradle to v9.9.3 ([#437](https://github.com/TimSchoenle/McDeob/issues/437)) ([2ea6478](https://github.com/TimSchoenle/McDeob/commit/2ea6478e8debdc03fa7773fc19a628ff6c654987))
+
 ## [2.12.18](https://github.com/TimSchoenle/McDeob/compare/v2.12.17...v2.12.18) (2026-11-29)
 
 
