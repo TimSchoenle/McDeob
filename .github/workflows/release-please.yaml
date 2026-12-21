@@ -49,6 +49,9 @@ jobs:
                 uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
                 with:
                     token: ${{ steps.generate_token.outputs.token }}
+                    # Only create the (draft) release here. The next release PR is opened by the
+                    # release-pr job once the release is published, so release-please sees its tag.
+                    skip-github-pull-request: true
 
     jar-artifact:
         name: Release Jar Artifact
@@ -135,3 +138,76 @@ jobs:
                     foreach ($asset in $assets) {
                         gh release upload $env:RELEASE_TAG "$asset" --clobber
                     }
+
+    # The release is created as a draft (release-please-config.json) so the jar and native
+    # artifacts can be attached before it is published: once published, an immutable release
+    # rejects new assets. This job publishes it after every upload has succeeded.
+    publish-release:
+        name: Publish Release
+        needs: [ release-please, jar-artifact, native-artifacts ]
+        if: ${{ needs.release-please.outputs.release_created }}
+        # The release bot's secrets belong in the ci environment.
+        environment:
+            name: ci
+            deployment: false
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions: { }
+        steps:
+            -   name: Harden Runner
+                uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+                with:
+                    egress-policy: audit
+
+            # Publishing creates the release tag, which the tag ruleset allows only for the release bot.
+            -   name: Generate Bot Token
+                id: generate_token
+                uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+                with:
+                    client-id: ${{ secrets.RELEASE_BOT_APP_ID }}
+                    private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+                    permission-contents: write # to publish the release and create its tag
+
+            -   name: Publish the draft release
+                shell: bash
+                env:
+                    GH_TOKEN: ${{ steps.generate_token.outputs.token }}
+                    TAG: ${{ needs.release-please.outputs.tag_name }}
+                run: |
+                    gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+                    gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.sha'
+
+    # Opens or updates the next release PR. Runs after publish-release when a release was created,
+    # so release-please finds the new tag; otherwise it runs straight after release-please.
+    release-pr:
+        name: Release PR
+        needs: [ release-please, publish-release ]
+        if: ${{ !cancelled() && needs.release-please.result == 'success' && (needs.publish-release.result == 'success' || (needs.publish-release.result == 'skipped' && needs.release-please.outputs.release_created != 'true')) }}
+        # The release bot's secrets belong in the ci environment.
+        environment:
+            name: ci
+            deployment: false
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions: { }
+        steps:
+            -   name: Harden Runner
+                uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+                with:
+                    egress-policy: audit
+
+            -   name: Generate Bot Token
+                id: generate_token
+                uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+                with:
+                    client-id: ${{ secrets.RELEASE_BOT_APP_ID }}
+                    private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+                    permission-contents: write # to push the release branch and its commit
+                    permission-issues: write # to manage release labels
+                    permission-pull-requests: write # to create release PRs
+
+            -   name: Run release-please
+                uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+                with:
+                    token: ${{ steps.generate_token.outputs.token }}
+                    skip-github-release: true
