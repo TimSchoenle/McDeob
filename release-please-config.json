@@ -4,6 +4,7 @@
     "include-component-in-tag": false,
     "include-v-in-tag": true,
     "always-update": true,
+    "draft": true,
     "packages": {
         ".": {
             "exclude-paths": [".github"],
