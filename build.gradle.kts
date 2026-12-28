@@ -43,7 +43,7 @@ plugins {
 
 group = "com.shanebeestudios"
 // x-release-please-start-version
-version = "2.12.19"
+version = "2.12.20"
 // x-release-please-end
 description = "McDeob"
 
