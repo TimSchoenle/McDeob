@@ -18,8 +18,6 @@ jobs:
     # decides that once; the gated jobs read its `skip` output. A skipped job satisfies a required
     # check, so the pull request stays mergeable.
     # `!cancelled()` keeps a failed `release-pr` from skipping them: the suites then run.
-    # `build` (all three OSes, without tests) still runs: it compiles at the new version that
-    # release-please wrote into build.gradle.kts. `native` needs `test`, so it skips too.
     release-pr:
         name: Release PR
         runs-on: ubuntu-latest
@@ -56,6 +54,8 @@ jobs:
 
     build:
         name: Build(${{ matrix.os }})
+        needs: release-pr
+        if: needs.release-pr.outputs.skip != 'true' && !cancelled()
         strategy:
             matrix:
                 os: [ ubuntu-latest, windows-latest, macos-latest ]
@@ -90,6 +90,29 @@ jobs:
                     path: |
                         build/libs/McDeob-*-all.jar
                     if-no-files-found: error
+
+    # The `master` ruleset requires each `Build(<os>)` context. A job skipped by its `if` never
+    # expands its matrix, so those contexts would never report on a release-please pull request and
+    # it could not merge. This stand-in reports them, under the same name and matrix, only when
+    # `build` skips for that reason. It runs on Linux only: it does no platform work.
+    build-release-pr:
+        name: Build(${{ matrix.os }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        needs: release-pr
+        if: needs.release-pr.outputs.skip == 'true'
+        strategy:
+            matrix:
+                os: [ ubuntu-latest, windows-latest, macos-latest ]
+        permissions: {}
+        steps:
+            -   name: Harden Runner
+                uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+                with:
+                    egress-policy: audit
+
+            -   name: Skipped on a release-please pull request
+                run: echo "The build already ran on the commits being released."
 
     test:
         name: Test
